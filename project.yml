@@ -77,6 +77,7 @@ targets:
           - $(SRCROOT)/Vendor/tomlplusplus/include
           - $(SRCROOT)/Vendor/utfcpp/source
           - $(SRCROOT)/Vendor
+          - $(SRCROOT)/Vendor/CLI11/include
         GCC_PREPROCESSOR_DEFINITIONS:
           - FMT_HEADER_ONLY=1
           - GTA4_RPF_AES_KEY_SOURCE=\"aes_key.bin\"

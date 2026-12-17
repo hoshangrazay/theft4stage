@@ -19,6 +19,7 @@ clone https://github.com/simd-everywhere/simde.git simde v0.8.2
 clone https://github.com/Cyan4973/xxHash.git xxHash v0.8.3
 clone https://github.com/madler/zlib.git zlib v1.3.1
 clone https://github.com/marzer/tomlplusplus.git tomlplusplus v3.4.0
+clone https://github.com/CLIUtils/CLI11.git CLI11 v2.4.2
 clone https://github.com/nemtrif/utfcpp.git utfcpp v4.0.5
 mkdir -p Vendor/thirdparty
 if [ ! -d Vendor/thirdparty/picosha2/.git ]; then git clone --depth 1 https://github.com/okdshin/PicoSHA2.git Vendor/thirdparty/picosha2; fi
