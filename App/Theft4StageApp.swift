@@ -53,6 +53,10 @@ struct ContentView: View {
             VStack(spacing: 18) {
                 Text("Theft4 Stage").font(.largeTitle).bold()
                 Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
+                Button("Auto-find ISO + TU8 in Theft4Stage folder") { scanDocuments() }
+                    .buttonStyle(.borderedProminent)
+                Text("No picker needed: in Files, copy ISO + TU8 zip into On My iPhone → Theft4Stage, then tap Auto-find.")
+                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
 
                 Button("1. Pick ISO file") { showISOPicker = true }
                     .buttonStyle(.borderedProminent)
@@ -95,7 +99,7 @@ struct ContentView: View {
                 status = "TU8 picked: \(url.lastPathComponent). Tap Extract / Stage."
             }
         }
-        .onAppear { restoreTUBookmark() }
+        .onAppear { restoreTUBookmark(); scanDocuments() }
     }
 
     @ViewBuilder
@@ -123,7 +127,22 @@ struct ContentView: View {
         return ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
     }
 
-    func saveTUBookmark(_ url: URL) {
+        func scanDocuments() {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        guard let items = try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.fileSizeKey]) else { return }
+        func size(_ u: URL) -> Int { (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+        let isos = items.filter { ["iso","img"].contains($0.pathExtension.lowercased()) }.sorted { size($0) > size($1) }
+        let zips = items.filter { $0.pathExtension.lowercased() == "zip" }.sorted { a, b in
+            let score = { (u: URL) in (u.lastPathComponent.contains("545407F2") ? 2 : 0) + (u.lastPathComponent.lowercased().contains("tu8") ? 1 : 0) }
+            return score(a) > score(b)
+        }
+        if let first = isos.first { iso = first }
+        if let first = zips.first { tu = first }
+        if iso != nil && tu != nil { status = "Auto-found ISO + TU8 ✅ Tap Extract / Stage." }
+        else if iso != nil { status = "Auto-found ISO ✅ Copy TU8 zip into Theft4Stage folder, tap Auto-find again." }
+        else if tu != nil { status = "Auto-found TU8 ✅ Copy ISO into Theft4Stage folder, tap Auto-find again." }
+    }
+func saveTUBookmark(_ url: URL) {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         if let data = try? url.bookmarkData(options: [],
