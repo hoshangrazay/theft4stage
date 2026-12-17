@@ -1,0 +1,4 @@
+Vendor/
+DerivedData/
+*.ipa
+.DS_Store

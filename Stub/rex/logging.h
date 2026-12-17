@@ -1,0 +1,16 @@
+#pragma once
+namespace rex { inline void InitLogging() {} inline void ShutdownLogging() {} }
+#define REXLOG_INFO(...) do {} while(0)
+#define REXLOG_WARN(...) do {} while(0)
+#define REXLOG_ERROR(...) do {} while(0)
+#define REXLOG_DEBUG(...) do {} while(0)
+#define REXLOG_TRACE(...) do {} while(0)
+#define REXFS_ERROR(...) do {} while(0)
+#define REXFS_INFO(...) do {} while(0)
+#define REXFS_WARN(...) do {} while(0)
+#define REXFS_DEBUG(...) do {} while(0)
+#define REXFS_TRACE(...) do {} while(0)
+#define REXSYS_ERROR(...) do {} while(0)
+#define REXSYS_WARN(...) do {} while(0)
+#define REXSYS_INFO(...) do {} while(0)
+#define REXSYS_DEBUG(...) do {} while(0)

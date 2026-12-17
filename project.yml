@@ -1,0 +1,83 @@
+name: Theft4Stage
+options:
+  bundleIdPrefix: com.hoshang
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Theft4Stage:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Theft4StageApp.swift
+      - path: Bridge/StageCore.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/gta4-recomp/src/install/gta4_installer.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/gta4-recomp/src/install/gta4_rpf_extractor.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/gta4-recomp/src/install/gta4_source_inspector.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/device.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/entry.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/virtual_file_system.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/disc_image_device.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/disc_image_entry.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/disc_image_file.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/host_path_device.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/host_path_entry.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/host_path_file.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/null_device.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/null_entry.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/null_file.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/stfs_container_device.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/stfs_container_entry.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/filesystem/devices/stfs_container_file.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/utf8.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/string_buffer.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/filesystem.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/filesystem_wildcard.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/sha256.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/memory.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/cvar.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/mutex.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/filesystem_ios.mm
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/mapped_memory_posix.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/platform/env_posix.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/thirdparty/crypto/rijndael-alg-fst.c
+      - path: Vendor/xxHash/xxhash.c
+      - path: Vendor/zlib/adler32.c
+      - path: Vendor/zlib/crc32.c
+      - path: Vendor/zlib/infback.c
+      - path: Vendor/zlib/inffast.c
+      - path: Vendor/zlib/inflate.c
+      - path: Vendor/zlib/inftrees.c
+      - path: Vendor/zlib/zutil.c
+      - path: App/aes_key.bin
+        buildPhase: resources
+    info:
+      path: App/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hoshang.theft4stage
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: App/BridgingHeader.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++23
+        CLANG_CXX_LIBRARY: libc++
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Stub
+          - $(SRCROOT)/Bridge
+          - $(SRCROOT)/Vendor/simde
+          - $(SRCROOT)/Vendor/theft4/glue/rexglue-sdk-main/include
+          - $(SRCROOT)/Vendor/theft4/glue/rexglue-sdk-main/src/core
+          - $(SRCROOT)/Vendor/theft4/glue/rexglue-sdk-main/gta4-recomp/src/install
+          - $(SRCROOT)/Vendor/theft4/glue/rexglue-sdk-main/thirdparty/crypto
+          - $(SRCROOT)/Vendor/fmt/include
+          - $(SRCROOT)/Vendor/xxHash
+          - $(SRCROOT)/Vendor/zlib
+          - $(SRCROOT)/Vendor/tomlplusplus/include
+          - $(SRCROOT)/Vendor/utfcpp/source
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - FMT_HEADER_ONLY=1
+          - GTA4_RPF_AES_KEY_SOURCE=\"aes_key.bin\"
+        OTHER_CPLUSPLUSFLAGS: -Wno-everything
+        OTHER_CFLAGS: -Wno-everything
