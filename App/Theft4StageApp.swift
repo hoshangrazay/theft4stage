@@ -7,47 +7,141 @@ struct Theft4StageApp: App {
     var body: some Scene { WindowGroup { ContentView() } }
 }
 
+// Separate document picker (ISO and TU8 each get their own) using
+// UIDocumentPickerViewController with broad types so .iso/.zip files are
+// selectable in Files instead of opening a preview.
+struct DocumentPicker: UIViewControllerRepresentable {
+    var onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        var types: [UTType] = [.item, .data]
+        if let iso = UTType(filenameExtension: "iso") { types.append(iso) }
+        if let zip = UTType(filenameExtension: "zip") { types.append(zip) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController,
+                            didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
+    }
+}
+
 struct ContentView: View {
     @State private var iso: URL?
     @State private var tu: URL?
-    @State private var picking = 0
-    @State private var status = "Pick your GTA IV Xbox 360 ISO, then TU8 package."
+    @State private var showISOPicker = false
+    @State private var showTUPicker = false
+    @State private var status = "Pick your GTA IV Xbox 360 ISO, then the TU8 zip."
     @State private var running = false
     @State private var progressValue: Double = 0
     @State private var outputGame: URL?
     @State private var timer: Timer?
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text("Theft4 Stage").font(.largeTitle).bold()
-            Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
-            Button(iso?.lastPathComponent ?? "1. Pick ISO file") { picking = 1 }
-                .buttonStyle(.borderedProminent)
-            Button(tu?.lastPathComponent ?? "2. Pick TU8 file") { picking = 2 }
-                .buttonStyle(.borderedProminent)
-            Button(running ? "Working…" : "3. Extract / Stage") { run() }
-                .buttonStyle(.borderedProminent)
-                .disabled(iso == nil || tu == nil || running)
-            if running { ProgressView(value: progressValue) }
-            Text(status).multilineTextAlignment(.center).font(.callout)
-            if let outputGame {
-                Button("Share game folder") { share(outputGame) }
-                    .buttonStyle(.bordered)
-                Text("Or in Files: On My iPhone → Theft4Stage → open the output folder → copy everything inside game into On My iPhone → Theft4 → game. Then open Theft4 → CHECK AGAIN.")
+        ScrollView {
+            VStack(spacing: 18) {
+                Text("Theft4 Stage").font(.largeTitle).bold()
+                Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
+
+                Button("1. Pick ISO file") { showISOPicker = true }
+                    .buttonStyle(.borderedProminent)
+                if let iso { fileLabel(iso, expected: "iso") }
+
+                Button("2. Pick TU8 file") { showTUPicker = true }
+                    .buttonStyle(.borderedProminent)
+                if let tu { fileLabel(tu, expected: "zip") }
+                Text("TU8 = Title Update 8, the small zip you downloaded (name contains 545407F2 and TU8, usually in Downloads). Pick that zip once — the app remembers it. It cannot be built into the app.")
                     .font(.footnote).multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+
+                Button(running ? "Working…" : "3. Extract / Stage") { run() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(iso == nil || tu == nil || running)
+                if running { ProgressView(value: progressValue) }
+                Text(status).multilineTextAlignment(.center).font(.callout)
+
+                if let outputGame {
+                    Button("Share game folder") { share(outputGame) }
+                        .buttonStyle(.bordered)
+                    Text("Or in Files: On My iPhone → Theft4Stage → open the output folder → copy everything inside game into On My iPhone → Theft4 → game. Then open Theft4 → CHECK AGAIN.")
+                        .font(.footnote).multilineTextAlignment(.center)
+                }
+                Text("Keep app open, charger on. USA Xbox 360 version + TU8 only.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Spacer()
-            Text("Keep app open, charger on. USA Xbox 360 version + TU8 only.")
-                .font(.footnote).foregroundStyle(.secondary)
+            .padding()
         }
-        .padding()
-        .fileImporter(isPresented: Binding(get: { picking > 0 },
-                                           set: { if !$0 { picking = 0 } }),
-                      allowedContentTypes: [.data]) { result in
-            if case .success(let url) = result {
-                if picking == 1 { iso = url } else { tu = url }
+        .sheet(isPresented: $showISOPicker) {
+            DocumentPicker { url in
+                iso = url
+                status = "ISO picked: \(url.lastPathComponent). Now pick TU8 zip."
             }
-            picking = 0
+        }
+        .sheet(isPresented: $showTUPicker) {
+            DocumentPicker { url in
+                tu = url
+                saveTUBookmark(url)
+                status = "TU8 picked: \(url.lastPathComponent). Tap Extract / Stage."
+            }
+        }
+        .onAppear { restoreTUBookmark() }
+    }
+
+    @ViewBuilder
+    func fileLabel(_ url: URL, expected: String) -> some View {
+        let size = fileSize(url)
+        VStack(spacing: 2) {
+            Text("✅ \(url.lastPathComponent)").font(.callout).bold()
+                .multilineTextAlignment(.center)
+            if let size {
+                Text(size).font(.footnote).foregroundStyle(.secondary)
+            }
+            if url.pathExtension.lowercased() != expected {
+                Text("⚠️ Expected a .\(expected) file — check this is the right one.")
+                    .font(.footnote).foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    func fileSize(_ url: URL) -> String? {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let bytes = attrs[.size] as? NSNumber else { return nil }
+        return ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
+    }
+
+    func saveTUBookmark(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if let data = try? url.bookmarkData(options: [],
+                                            includingResourceValuesForKeys: nil,
+                                            relativeTo: nil) {
+            UserDefaults.standard.set(data, forKey: "tu8Bookmark")
+        }
+    }
+
+    func restoreTUBookmark() {
+        guard tu == nil,
+              let data = UserDefaults.standard.data(forKey: "tu8Bookmark") else { return }
+        var stale = false
+        if let url = try? URL(resolvingBookmarkData: data, options: [],
+                              relativeTo: nil, bookmarkDataIsStale: &stale),
+           FileManager.default.fileExists(atPath: url.path) {
+            tu = url
+            status = "TU8 remembered: \(url.lastPathComponent). Pick ISO, then Extract."
         }
     }
 
@@ -97,7 +191,7 @@ struct ContentView: View {
                     outputGame = out.appendingPathComponent("game")
                     status = "Staging VERIFIED ✅ Copy game folder contents into Theft4 → game."
                 } else {
-                    status = "FAILED: \(message.isEmpty ? "unknown error" : message)"
+                    status = "FAILED: \(message.isEmpty ? "unknown error" : message) — check ISO is USA Xbox 360 and TU8 zip is correct."
                 }
             }
         }
