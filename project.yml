@@ -37,7 +37,7 @@ targets:
       - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/cvar.cpp
       - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/mutex.cpp
       - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/filesystem_ios.mm
-      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/mapped_memory_posix.cpp
+      - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/mapped_memory_mac.cpp
       - path: Vendor/theft4/glue/rexglue-sdk-main/src/core/platform/env_posix.cpp
       - path: Vendor/theft4/glue/rexglue-sdk-main/thirdparty/crypto/rijndael-alg-fst.c
       - path: Vendor/xxHash/xxhash.c
