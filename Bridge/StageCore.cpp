@@ -1,6 +1,8 @@
 #include "StageCore.h"
+#include "ZipExtract.h"
 #include "gta4_installer.h"
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <thread>
@@ -15,6 +17,12 @@ extern "C" void theft4_stage_progress(unsigned long long* copied,
                                       unsigned long long* total) {
   if (copied) *copied = g_copied.load();
   if (total) *total = g_total.load();
+}
+
+static std::string LowerExt(const std::filesystem::path& p) {
+  std::string e = p.extension().string();
+  for (char& c : e) c = char(std::tolower((unsigned char)c));
+  return e;
 }
 
 extern "C" int theft4_stage_run(const char* iso_path, const char* tu_path,
@@ -35,6 +43,53 @@ extern "C" int theft4_stage_run(const char* iso_path, const char* tu_path,
       set_error("Output must be a new folder");
       return 1;
     }
+
+    // --- v6 fix -----------------------------------------------------------
+    // Theft4 installer MountSource() dispatches ONLY on extension:
+    // ".iso" -> disc image, anything else -> STFS package. It has no zip
+    // handling, so the user's TU8 .zip (13.6 MB) died as "neither an Xbox
+    // 360 ISO nor an STFS/SVOD package" AFTER the ISO had already passed
+    // inspection. Unzip the TU here and hand the installer the raw TU
+    // package / default.xexp inside it.
+    std::filesystem::path game_source = iso_path;
+    std::filesystem::path update_source = tu_path;
+    const auto work = destination / ".stage-work";
+    std::filesystem::create_directories(work);
+
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(game_source, ec)) {
+      set_error("ISO file not readable at: " + game_source.string());
+      return 1;
+    }
+    if (LowerExt(game_source) != ".iso") {
+      // e.g. picked as .img -- installer would misread it as STFS.
+      const auto link = work / "game.iso";
+      std::filesystem::create_symlink(game_source, link, ec);
+      if (!ec) game_source = link;
+      ec.clear();
+    }
+    if (!std::filesystem::is_regular_file(update_source, ec)) {
+      set_error("TU8 file not readable at: " + update_source.string());
+      return 1;
+    }
+    if (LowerExt(update_source) == ".zip") {
+      const auto tu_dir = work / "tu8-unzipped";
+      std::filesystem::create_directories(tu_dir);
+      std::string zip_error;
+      const auto entries =
+          theft4stage::ExtractZip(update_source, tu_dir, zip_error);
+      if (entries.empty()) {
+        set_error("TU8 zip: " + zip_error);
+        return 1;
+      }
+      update_source = theft4stage::PickUpdatePayload(tu_dir, entries);
+      if (update_source.empty()) {
+        set_error("TU8 zip: no title-update file found inside");
+        return 1;
+      }
+    }
+    // --- end v6 fix -------------------------------------------------------
+
     gta4::install::Progress progress;
     std::atomic<bool> done{false};
     std::thread reporter([&] {
@@ -46,7 +101,7 @@ extern "C" int theft4_stage_run(const char* iso_path, const char* tu_path,
       g_copied = progress.copied_bytes.load();
       g_total = progress.total_bytes.load();
     });
-    const gta4::install::Selection selection{iso_path, tu_path, {}};
+    const gta4::install::Selection selection{game_source, update_source, {}};
     auto result = gta4::install::Install(selection, destination, progress);
     if (result.success)
       result = gta4::install::VerifyInstall(destination / "game",
