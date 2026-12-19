@@ -51,7 +51,46 @@ targets:
       - path: App/aes_key.bin
         buildPhase: resources
     info:
+#       path: App/Info.plist
+# with the block below. XcodeGen REGENERATES App/Info.plist from
+# info.properties on `xcodegen generate` — without properties it writes a
+# minimal plist and discards document types / display name (proven in v4 IPA).
+    info:
       path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Theft4Stage
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "5"
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: ISO image
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.disk-image
+              - public.iso-image
+              - public.data
+          - CFBundleTypeName: TU8 zip
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.zip-archive
+              - public.archive
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: public.iso-image
+            UTTypeDescription: ISO disk image
+            UTTypeConformsTo:
+              - public.disk-image
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - iso
+                - img
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hoshang.theft4stage
