@@ -64,13 +64,23 @@ struct ContentView: View {
     @State private var progressValue: Double = 0
     @State private var outputGame: URL?
     @State private var timer: Timer?
+    @State private var folderReady = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Text("Theft4 Stage").font(.largeTitle).bold()
+                Text("Theft4 Stage v5").font(.largeTitle).bold()
                 Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
-                Button("Auto-find ISO + TU8 in Theft4Stage folder") { scanDocuments() }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(folderReady ? "✅ Step 1 done: folder created" : "Step 1: creating folder…").bold()
+                    Text("Step 2: Open Files → On My iPhone → Theft4Stage")
+                    Text("Step 3: Move/copy your ISO + TU8 zip into that folder")
+                    Text("Step 4: Come back here, tap Check folder")
+                    Text("Step 5: Tap Extract / Stage")
+                }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                 .padding().background(Color.secondary.opacity(0.12)).cornerRadius(12)
+                Button("Check folder / Auto-find ISO + TU8") { ensureFolder(); scanDocuments() }
                     .buttonStyle(.borderedProminent)
                 Text("No picker needed: in Files, copy ISO + TU8 zip into On My iPhone → Theft4Stage, then tap Auto-find.")
                     .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -119,7 +129,10 @@ struct ContentView: View {
             }, onCancel: { showTUPicker = false })
         }
         .onOpenURL { url in handleIncoming(url) }
-        .onAppear { restoreTUBookmark(); scanDocuments() }
+        .onAppear { ensureFolder(); restoreTUBookmark(); scanDocuments() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { ensureFolder(); scanDocuments() }
+        }
     }
 
     @ViewBuilder
@@ -145,6 +158,35 @@ struct ContentView: View {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let bytes = attrs[.size] as? NSNumber else { return nil }
         return ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
+    }
+
+    // iOS Files hides an EMPTY app Documents folder. Writing a real file
+    // on first launch makes On My iPhone -> Theft4Stage appear.
+    func ensureFolder() {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? fm.createDirectory(at: docs, withIntermediateDirectories: true)
+        let readme = docs.appendingPathComponent("README - put ISO and TU8 here.txt")
+        if !fm.fileExists(atPath: readme.path) {
+            let text = """
+            Theft4Stage folder
+            1. Move/copy your GTA IV Xbox 360 ISO into this folder.
+            2. Move/copy your TU8 zip (name contains 545407F2 / TU8) into this folder.
+            3. Open Theft4Stage app and tap Check folder.
+            4. Tap Extract / Stage.
+            """
+            try? text.write(to: readme, atomically: true, encoding: .utf8)
+        }
+        let sub = docs.appendingPathComponent("Put ISO and TU8 here")
+        try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        let keep = sub.appendingPathComponent("README.txt")
+        if !fm.fileExists(atPath: keep.path) {
+            try? "Put ISO + TU8 zip in Theft4Stage folder, then open the app.".write(to: keep, atomically: true, encoding: .utf8)
+        }
+        folderReady = fm.fileExists(atPath: readme.path)
+        if folderReady && iso == nil && tu == nil {
+            status = "Folder created ✅ Files → On My iPhone → Theft4Stage. Move ISO + TU8 zip there, come back, tap Check folder."
+        }
     }
 
         func scanDocuments() {
