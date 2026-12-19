@@ -70,7 +70,7 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Text("Theft4 Stage v6").font(.largeTitle).bold()
+                Text("Theft4 Stage v7").font(.largeTitle).bold()
                 Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(folderReady ? "✅ Step 1 done: folder created" : "Step 1: creating folder…").bold()
@@ -100,7 +100,7 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(iso == nil || tu == nil || running)
                 if running { ProgressView(value: progressValue) }
-                Text(status).multilineTextAlignment(.center).font(.callout)
+                Text(status).multilineTextAlignment(.leading).font(.callout).textSelection(.enabled)
 
                 if let outputGame {
                     Button("Share game folder") { share(outputGame) }
@@ -318,7 +318,7 @@ struct ContentView: View {
                                                 in: .userDomainMask)[0]
             let stamp = Int(Date().timeIntervalSince1970)
             let out = docs.appendingPathComponent("Theft4StageOut-\(stamp)")
-            var err = [CChar](repeating: 0, count: 2048)
+            var err = [CChar](repeating: 0, count: 8192)
             let rc = theft4_stage_run(iso.path, tu.path, out.path, &err, Int32(err.count))
             let message = String(cString: err)
             DispatchQueue.main.async {
