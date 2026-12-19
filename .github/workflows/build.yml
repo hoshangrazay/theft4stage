@@ -1,30 +1,46 @@
 name: Build unsigned IPA
+
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+
       - name: Prepare vendor sources
         run: bash scripts/prepare.sh
+
       - name: Install XcodeGen
         run: |
           curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
           unzip -q xcodegen.zip
           ls xcodegen/bin/
+
       - name: Generate project
-        run: ./xcodegen/bin/xcodegen generate
+        run: |
+          ./xcodegen/bin/xcodegen generate
+          echo "--- App/Info.plist after XcodeGen ---"
+          /usr/libexec/PlistBuddy -c Print App/Info.plist
+
       - name: Build unsigned
         run: |
           xcodebuild -project Theft4Stage.xcodeproj -scheme Theft4Stage -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath DerivedData build
+
       - name: Package IPA
         run: |
           APP=$(find DerivedData -name 'Theft4Stage.app' -path '*Release-iphoneos*' | head -1)
           echo "APP=$APP"; ls "$APP"
           for k in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do /usr/libexec/PlistBuddy -c "Add :$k bool true" "$APP/Info.plist" || /usr/libexec/PlistBuddy -c "Set :$k true" "$APP/Info.plist"; done
+          echo "--- Built Info.plist (must show true/true + document types) ---"
+          /usr/libexec/PlistBuddy -c Print "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIFileSharingEnabled' "$APP/Info.plist")" = "true"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSSupportsOpeningDocumentsInPlace' "$APP/Info.plist")" = "true"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes' "$APP/Info.plist"
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qry Theft4Stage.ipa Payload
           shasum -a 256 Theft4Stage.ipa
+
       - uses: actions/upload-artifact@v4
         with:
           name: Theft4Stage-ipa
