@@ -72,19 +72,37 @@ extern "C" int theft4_stage_run(const char* iso_path, const char* tu_path,
       set_error("TU8 file not readable at: " + update_source.string());
       return 1;
     }
+    std::string zip_diag;
     if (LowerExt(update_source) == ".zip") {
       const auto tu_dir = work / "tu8-unzipped";
       std::filesystem::create_directories(tu_dir);
       std::string zip_error;
+      std::vector<theft4stage::ZipEntryInfo> infos;
       const auto entries =
-          theft4stage::ExtractZip(update_source, tu_dir, zip_error);
+          theft4stage::ExtractZip(update_source, tu_dir, zip_error, &infos);
       if (entries.empty()) {
         set_error("TU8 zip: " + zip_error);
         return 1;
       }
-      update_source = theft4stage::PickUpdatePayload(tu_dir, entries);
+      // Nested zip inside the zip (some TU downloads wrap twice): unwrap
+      // one level and merge its entries into the candidate list.
+      std::vector<theft4stage::ZipEntryInfo> all = infos;
+      for (const auto& e : infos) {
+        if (LowerExt(e.rel) == ".zip") {
+          const auto inner_dir = tu_dir / ".nested";
+          std::filesystem::create_directories(inner_dir);
+          std::vector<theft4stage::ZipEntryInfo> inner;
+          std::string inner_err;
+          theft4stage::ExtractZip(tu_dir / e.rel, inner_dir, inner_err, &inner);
+          for (auto& ie : inner) {
+            ie.rel = std::filesystem::path(".nested") / ie.rel;
+            all.push_back(ie);
+          }
+        }
+      }
+      update_source = theft4stage::PickUpdatePayload(tu_dir, all, &zip_diag);
       if (update_source.empty()) {
-        set_error("TU8 zip: no title-update file found inside");
+        set_error("TU8 zip: no title-update file found inside\n" + zip_diag);
         return 1;
       }
     }
@@ -108,7 +126,12 @@ extern "C" int theft4_stage_run(const char* iso_path, const char* tu_path,
                                             destination / "dlc");
     done = true;
     reporter.join();
-    if (!result.success) { set_error(result.error); return 1; }
+    if (!result.success) {
+      // v7: attach zip contents + picked file so one screenshot diagnoses it.
+      set_error(zip_diag.empty() ? result.error
+                                 : result.error + "\n" + zip_diag);
+      return 1;
+    }
     set_error("");
     return 0;
   } catch (const std::exception& e) {
