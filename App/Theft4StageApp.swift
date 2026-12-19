@@ -11,17 +11,28 @@ struct Theft4StageApp: App {
 // UIDocumentPickerViewController with broad types so .iso/.zip files are
 // selectable in Files instead of opening a preview.
 struct DocumentPicker: UIViewControllerRepresentable {
+    var kind: String // "iso" or "tu"
     var onPick: (URL) -> Void
+    var onCancel: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onCancel: onCancel) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        var types: [UTType] = [.item, .data]
-        if let iso = UTType(filenameExtension: "iso") { types.append(iso) }
-        if let zip = UTType(filenameExtension: "zip") { types.append(zip) }
+        // No .item: including it makes Files treat taps as browse/preview.
+        var types: [UTType]
+        if kind == "iso" {
+            types = [.diskImage, .data]
+            for ext in ["iso", "img"] {
+                if let t = UTType(filenameExtension: ext) { types.append(t) }
+            }
+            if let t = UTType("public.iso-image") { types.append(t) }
+        } else {
+            types = [.zip, .archive, .data]
+        }
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
         picker.delegate = context.coordinator
         picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
         return picker
     }
 
@@ -29,10 +40,16 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         var onPick: (URL) -> Void
-        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+        var onCancel: () -> Void
+        init(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick; self.onCancel = onCancel
+        }
         func documentPicker(_ controller: UIDocumentPickerViewController,
                             didPickDocumentsAt urls: [URL]) {
-            if let url = urls.first { onPick(url) }
+            if let url = urls.first { onPick(url) } else { onCancel() }
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCancel()
         }
     }
 }
@@ -65,7 +82,7 @@ struct ContentView: View {
                 Button("2. Pick TU8 file") { showTUPicker = true }
                     .buttonStyle(.borderedProminent)
                 if let tu { fileLabel(tu, expected: "zip") }
-                Text("TU8 = Title Update 8, the small zip you downloaded (name contains 545407F2 and TU8, usually in Downloads). Pick that zip once — the app remembers it. It cannot be built into the app.")
+                Text("TU8 cannot be inside this app — it is Rockstar/Microsoft game data, Theft4 itself ships without it. You already downloaded the TU8 zip once (name contains 545407F2 / TU8, in Downloads). Copy that one zip into On My iPhone → Theft4Stage once; Auto-find remembers it. After that you only give the ISO.")
                     .font(.footnote).multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
 
@@ -87,18 +104,21 @@ struct ContentView: View {
             .padding()
         }
         .sheet(isPresented: $showISOPicker) {
-            DocumentPicker { url in
-                iso = url
-                status = "ISO picked: \(url.lastPathComponent). Now pick TU8 zip."
-            }
+            DocumentPicker(kind: "iso", onPick: { url in
+                iso = url; showISOPicker = false
+                status = tu == nil
+                    ? "ISO picked ✅ \(url.lastPathComponent). Now TU8: copy your TU8 zip into On My iPhone → Theft4Stage and tap Auto-find, or tap Pick TU8."
+                    : "ISO picked ✅ Tap Extract / Stage."
+            }, onCancel: { showISOPicker = false })
         }
         .sheet(isPresented: $showTUPicker) {
-            DocumentPicker { url in
-                tu = url
+            DocumentPicker(kind: "tu", onPick: { url in
+                tu = url; showTUPicker = false
                 saveTUBookmark(url)
-                status = "TU8 picked: \(url.lastPathComponent). Tap Extract / Stage."
-            }
+                status = "TU8 picked ✅ \(url.lastPathComponent). Tap Extract / Stage."
+            }, onCancel: { showTUPicker = false })
         }
+        .onOpenURL { url in handleIncoming(url) }
         .onAppear { restoreTUBookmark(); scanDocuments() }
     }
 
@@ -129,20 +149,58 @@ struct ContentView: View {
 
         func scanDocuments() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        guard let items = try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.fileSizeKey]) else { return }
-        func size(_ u: URL) -> Int { (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
-        let isos = items.filter { ["iso","img"].contains($0.pathExtension.lowercased()) }.sorted { size($0) > size($1) }
-        let zips = items.filter { $0.pathExtension.lowercased() == "zip" }.sorted { a, b in
-            let score = { (u: URL) in (u.lastPathComponent.contains("545407F2") ? 2 : 0) + (u.lastPathComponent.lowercased().contains("tu8") ? 1 : 0) }
-            return score(a) > score(b)
+        var items: [URL] = []
+        if let en = FileManager.default.enumerator(at: docs,
+                includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]) {
+            for case let u as URL in en {
+                if (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    items.append(u)
+                }
+            }
         }
+        func size(_ u: URL) -> Int { (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+        let isos = items.filter { ["iso","img"].contains($0.pathExtension.lowercased()) }
+            .sorted { size($0) > size($1) }
+        func tuScore(_ u: URL) -> Int {
+            let n = u.lastPathComponent.lowercased()
+            var sc = 0
+            if n.contains("545407f2") { sc += 4 }
+            if n.contains("tu8") || n.hasPrefix("tu_") { sc += 3 }
+            if u.pathExtension.lowercased() == "zip" { sc += 2 }
+            if u.pathExtension.lowercased() == "xexp" { sc += 2 }
+            return sc
+        }
+        let tus = items.filter { tuScore($0) >= 3 && !["iso","img"].contains($0.pathExtension.lowercased()) }
+            .sorted { tuScore($0) > tuScore($1) }
         if let first = isos.first { iso = first }
-        if let first = zips.first { tu = first }
-        if iso != nil && tu != nil { status = "Auto-found ISO + TU8 ✅ Tap Extract / Stage." }
-        else if iso != nil { status = "Auto-found ISO ✅ Copy TU8 zip into Theft4Stage folder, tap Auto-find again." }
-        else if tu != nil { status = "Auto-found TU8 ✅ Copy ISO into Theft4Stage folder, tap Auto-find again." }
+        if let first = tus.first { tu = first }
+        if iso != nil && tu != nil {
+            status = "Auto-found ISO + TU8 ✅ Tap Extract / Stage."
+        } else if iso != nil {
+            status = "ISO found ✅ TU8 missing: copy your TU8 zip (545407F2) into Files → On My iPhone → Theft4Stage, then tap Auto-find."
+        } else if tu != nil {
+            status = "TU8 found ✅ ISO missing: copy ISO into Files → On My iPhone → Theft4Stage (not Theft4 → game), then tap Auto-find."
+        } else {
+            status = "Nothing found in Theft4Stage folder yet. In Files copy ISO + TU8 zip into On My iPhone → Theft4Stage (not Theft4 → game), then tap Auto-find. Or long-press the file in Files → Share → Theft4Stage."
+        }
     }
-func saveTUBookmark(_ url: URL) {
+
+    // Files → Share / Open in Theft4Stage lands here (Documents/Inbox).
+    func handleIncoming(_ url: URL) {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dest = docs.appendingPathComponent(url.lastPathComponent)
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if url.path != dest.path {
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.copyItem(at: url, to: dest)
+        }
+        status = "Received \(url.lastPathComponent) ✅ Checking…"
+        scanDocuments()
+    }
+
+    func saveTUBookmark(_ url: URL) {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         if let data = try? url.bookmarkData(options: [],
