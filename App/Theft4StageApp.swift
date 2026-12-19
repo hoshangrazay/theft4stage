@@ -29,7 +29,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
         } else {
             types = [.zip, .archive, .data]
         }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: kind == "tu")
         picker.delegate = context.coordinator
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true
@@ -70,7 +70,7 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Text("Theft4 Stage v5").font(.largeTitle).bold()
+                Text("Theft4 Stage v6").font(.largeTitle).bold()
                 Text("Extract ISO + TU8 on iPhone").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(folderReady ? "✅ Step 1 done: folder created" : "Step 1: creating folder…").bold()
@@ -144,12 +144,32 @@ struct ContentView: View {
             if let size {
                 Text(size).font(.footnote).foregroundStyle(.secondary)
             }
+            Text(diagnostics(url)).font(.caption2).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).textSelection(.enabled)
             if url.pathExtension.lowercased() != expected {
                 Text("⚠️ Expected a .\(expected) file — check this is the right one.")
                     .font(.footnote).foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    // v6 diagnostics: exact bytes + first-16-bytes magic, so a screenshot
+    // shows what the app actually sees (name alone proved nothing in v5).
+    func diagnostics(_ url: URL) -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let bytes = (attrs?[.size] as? NSNumber)?.int64Value
+        var magic = "unreadable"
+        if let fh = try? FileHandle(forReadingFrom: url) {
+            let head = fh.readData(ofLength: 16)
+            try? fh.close()
+            if !head.isEmpty {
+                magic = head.map { String(format: "%02x", $0) }.joined(separator: " ")
+            }
+        }
+        return "ext=.\(url.pathExtension.lowercased()) bytes=\(bytes.map(String.init) ?? "?") magic=\(magic)"
     }
 
     func fileSize(_ url: URL) -> String? {
@@ -310,7 +330,7 @@ struct ContentView: View {
                     outputGame = out.appendingPathComponent("game")
                     status = "Staging VERIFIED ✅ Copy game folder contents into Theft4 → game."
                 } else {
-                    status = "FAILED: \(message.isEmpty ? "unknown error" : message) — check ISO is USA Xbox 360 and TU8 zip is correct."
+                    status = "FAILED: \(message.isEmpty ? "unknown error" : message)\nISO \(iso.lastPathComponent) [\(diagnostics(iso))]\nTU8 \(tu.lastPathComponent) [\(diagnostics(tu))]"
                 }
             }
         }
